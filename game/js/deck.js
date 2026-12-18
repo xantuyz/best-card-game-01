@@ -49,9 +49,20 @@ export function drawCards(side, count, events) {
   }
 }
 
+// Draft offers favour variety: never three cards of one suit, and a keeper's
+// signature (when it surfaces) is always shown rather than buried.
 export function offerDraftChoices(rng, alreadyDrafted) {
   const pool = shuffleWithRng(draftPoolIds(), rng);
   const choices = [];
+  const suitsShown = new Set();
+  for (const id of pool) {
+    if (choices.length >= 3) break;
+    if (choices.includes(id)) continue;
+    const card = cardById(id);
+    if (choices.length < 2 && suitsShown.has(card.suit)) continue;
+    choices.push(id);
+    suitsShown.add(card.suit);
+  }
   for (const id of pool) {
     if (choices.length >= 3) break;
     if (!choices.includes(id)) choices.push(id);

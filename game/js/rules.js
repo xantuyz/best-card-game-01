@@ -1,6 +1,9 @@
 // Ember & Ebb — the rules of the duel: playing cards, the Tide Chain,
-// Crosscurrent, berth combat, spells, and how a duel (and the run) ends.
+// Crosscurrent, berth combat, Guard interception, Drain, spells, and how a
+// duel (and the run) ends. previewPlay mirrors playCardToBerth so the table
+// can show the combo before you commit to it.
 
+import { keywordLabel } from './cards.js';
 import { drawCards } from './deck.js';
 import { beginSideTurn, otherSideKey } from './state.js';
 
@@ -16,6 +19,28 @@ export function chainBonusAttack(run, sideKey, card) {
   const duel = run.duel;
   if (duel.activeSide === sideKey && duel.chainSuit === card.suit && duel.chainCount >= 2) return 1;
   return 0;
+}
+
+// What playing this card right now would do — shown in the combo preview.
+export function previewPlay(run, sideKey, card) {
+  const duel = run.duel;
+  const cost = effectiveCost(run, sideKey, card);
+  const bonus = chainBonusAttack(run, sideKey, card);
+  const chained = duel.chainSuit === card.suit && duel.chainCount >= 1;
+  const chainAfter = chained ? duel.chainCount + 1 : 1;
+  const suitsAfter = duel.suitsThisTurn.includes(card.suit)
+    ? duel.suitsThisTurn.length : duel.suitsThisTurn.length + 1;
+  const crosscurrent = suitsAfter >= 3 && !duel.crosscurrentUsed;
+  const notes = [];
+  if (cost < card.cost) notes.push(`cost ${card.cost}→${cost}`);
+  if (chained) notes.push(`${card.suit.toUpperCase()} chain ×${chainAfter}`);
+  else if (duel.chainCount >= 1) notes.push(`breaks ${duel.chainSuit.toUpperCase()} chain, starts ${card.suit.toUpperCase()} ×1`);
+  else notes.push(`starts ${card.suit.toUpperCase()} chain ×1 — next ${card.suit.toUpperCase()} costs 1 less`);
+  if (bonus) notes.push('+1 power');
+  if (crosscurrent) notes.push('Crosscurrent: draw 1');
+  else if (!duel.crosscurrentUsed) notes.push(`Crosscurrent ${suitsAfter}/3 suits`);
+  if (card.keyword) notes.push(keywordLabel(card.keyword));
+  return { cost, discount: card.cost - cost, bonus, chainAfter, crosscurrent, notes };
 }
 
 export function canPlayCard(run, sideKey, handIndex) {
@@ -65,10 +90,15 @@ export function strongestCreatureIndex(side) {
   return best;
 }
 
+// The Guard standing watch for a side, if any: strikes must break it first.
+export function guardBerthIndex(side) {
+  return side.berths.findIndex((creature) => creature && creature.keyword === 'guard');
+}
+
 export function damageCreature(run, sideKey, berthIndex, amount, events, sourceName) {
   const side = run.duel[sideKey];
   const creature = side.berths[berthIndex];
-  if (!creature || amount <= 0) return;
+  if (!creature || amount <= 0) return 0;
   const dealt = creature.keyword === 'bulwark' ? Math.max(0, amount - 1) : amount;
   creature.health -= dealt;
   events.push({ type: 'creature-hurt', side: sideKey, berth: berthIndex, amount: dealt, name: creature.name, source: sourceName || '' });
@@ -76,12 +106,14 @@ export function damageCreature(run, sideKey, berthIndex, amount, events, sourceN
     side.berths[berthIndex] = null;
     events.push({ type: 'creature-down', side: sideKey, berth: berthIndex, name: creature.name });
   }
+  return dealt;
 }
 
 export function damageLantern(run, sideKey, amount, events, sourceName) {
   const side = run.duel[sideKey];
   side.life -= amount;
   events.push({ type: 'lantern-hurt', side: sideKey, amount, source: sourceName || '' });
+  return amount;
 }
 
 export function mendLantern(run, sideKey, amount, events) {
@@ -178,11 +210,15 @@ export function playCardToBerth(run, sideKey, handIndex, berthIndex) {
       justPlayed: true,
     };
     side.berths[berthIndex] = creature;
-    events.push({ type: 'creature-played', side: sideKey, berth: berthIndex, name: card.name, suit: card.suit, bonus });
+    events.push({
+      type: 'creature-played', side: sideKey, berth: berthIndex,
+      name: card.name, suit: card.suit, bonus, keyword: card.keyword || '',
+    });
     if (card.keyword === 'draw') drawCards(side, 1, events);
     if (card.keyword === 'mend') mendLantern(run, sideKey, 3, events);
     if (card.keyword === 'surge') {
       const foeKey = otherSideKey(sideKey);
+      events.push({ type: 'surge', side: sideKey, berth: berthIndex, name: card.name });
       if (duel[foeKey].berths[berthIndex]) {
         damageCreature(run, foeKey, berthIndex, 2 + bonus, events, card.name);
       } else {
@@ -206,17 +242,34 @@ export function attackWithCreature(run, sideKey, berthIndex) {
   if (!creatureCanAttack(run, sideKey, berthIndex)) return events;
   const attacker = duel[sideKey].berths[berthIndex];
   const foeKey = otherSideKey(sideKey);
-  const defender = duel[foeKey].berths[berthIndex];
+  // Guard interception: a standing Guard takes every strike aimed elsewhere.
+  let targetBerth = berthIndex;
+  const guard = guardBerthIndex(duel[foeKey]);
+  if (guard >= 0 && guard !== berthIndex) {
+    targetBerth = guard;
+    events.push({
+      type: 'guard-blocks', side: foeKey, berth: guard,
+      name: duel[foeKey].berths[guard].name, attacker: attacker.name,
+    });
+  }
+  const defender = duel[foeKey].berths[targetBerth];
   attacker.ready = false;
   events.push({ type: 'attack', side: sideKey, berth: berthIndex, name: attacker.name, amount: attacker.attack });
+  let dealt = 0;
   if (defender) {
     const counter = defender.attack;
-    damageCreature(run, foeKey, berthIndex, attacker.attack, events, attacker.name);
+    dealt = damageCreature(run, foeKey, targetBerth, attacker.attack, events, attacker.name);
     if (duel[sideKey].berths[berthIndex]) {
       damageCreature(run, sideKey, berthIndex, counter, events, defender.name);
     }
   } else {
-    damageLantern(run, foeKey, attacker.attack, events, attacker.name);
+    dealt = damageLantern(run, foeKey, attacker.attack, events, attacker.name);
+  }
+  if (attacker.keyword === 'drain' && dealt > 0 && duel[sideKey].berths[berthIndex]) {
+    const healed = mendLantern(run, sideKey, dealt, events);
+    if (healed > 0) {
+      events.push({ type: 'drain', side: sideKey, berth: berthIndex, name: attacker.name, amount: healed });
+    }
   }
   checkDuelEnd(run, events);
   return events;

@@ -1,8 +1,11 @@
 // Ember & Ebb — rendering the duel table: both hands, three berths a side,
-// lantern life totals, energy gems, the Tide Chain meter and the intent banner.
+// lantern life totals, energy gems, the Tide Chain meter, the keeper's
+// intent + plan chips, the combo preview and the first-duel tutorial hint.
 
-import { BERTH_NAMES } from './state.js';
-import { chainBonusAttack, effectiveCost, legalBerthsFor, tideChainSummary } from './rules.js';
+import { BERTH_NAMES, tutorialHint } from './state.js';
+import {
+  chainBonusAttack, effectiveCost, legalBerthsFor, previewPlay, tideChainSummary,
+} from './rules.js';
 import { cardBackHtml, creatureTokenHtml, escapeHtml, handCardHtml } from './render-cards.js';
 
 export function lanternHtml(side, label) {
@@ -25,6 +28,7 @@ function berthRowHtml(run, sideKey) {
     const classes = ['berth'];
     if (targetable.includes(index)) classes.push('targetable');
     if (sideKey === 'player' && duel.focusedBerth === index && selected) classes.push('kb-focus');
+    if (duel.intent && duel.intent.berth === index && sideKey === 'foe') classes.push('intent-lane');
     const inner = creature
       ? creatureTokenHtml(creature, {
           side: sideKey, index,
@@ -66,7 +70,7 @@ function playerHandHtml(run) {
   const cards = hand.map((card, index) => {
     const cost = effectiveCost(run, 'player', card);
     const tilt = (index - (hand.length - 1) / 2) * 2.6;
-    const rest = Math.abs(index - (hand.length - 1) / 2) * 3;
+    const rest = Math.abs(index - (hand.length - 1) / 2) * 2;
     return handCardHtml(card, {
       index, cost, tilt, rest,
       selected: duel.selectedHandIndex === index,
@@ -94,11 +98,37 @@ function energyHtml(run) {
   </div>`;
 }
 
+// The combo you are about to make, spelled out before you commit.
+function comboPreviewHtml(run) {
+  const duel = run.duel;
+  if (duel.activeSide !== 'player' || duel.busy || duel.over) return '';
+  const card = duel.player.hand[duel.selectedHandIndex];
+  if (!card) return '';
+  const preview = previewPlay(run, 'player', card);
+  const affordable = preview.cost <= duel.player.energy;
+  const chips = preview.notes.map((note) => `<span class="preview-chip">${escapeHtml(note)}</span>`).join('');
+  return `
+  <div class="combo-preview${affordable ? '' : ' short'}" role="status">
+    <span class="preview-title">COMBO PREVIEW · ${escapeHtml(card.name)}</span>
+    <span class="preview-chips">${chips}</span>
+    <span class="preview-cost">${affordable ? `pay ${preview.cost} energy` : `needs ${preview.cost} energy`}</span>
+  </div>`;
+}
+
+function tutorialHtml(run) {
+  const hint = tutorialHint(run);
+  if (!hint) return '';
+  return `<div class="tutorial-hint" role="status">${escapeHtml(hint)}</div>`;
+}
+
 export function renderDuelTable(root, run) {
   const duel = run.duel;
   const foe = duel.foe;
   const enemyBacks = foe.hand.map((card, index) => cardBackHtml(index, foe.hand.length)).join('');
   const intentText = duel.intent ? duel.intent.text : 'The harbour holds its breath.';
+  const planChips = duel.intent && duel.intent.plan
+    ? duel.intent.plan.map((step) => `<span class="plan-chip">${step.icon} ${escapeHtml(step.label)}</span>`).join('')
+    : '';
   const readyCount = duel.player.berths.filter((c) => c && c.ready && !c.stunned).length;
   const yourTurn = duel.activeSide === 'player' && !duel.busy && !duel.over;
 
@@ -109,6 +139,7 @@ export function renderDuelTable(root, run) {
       <div class="intent-banner">
         <div class="who">${escapeHtml(foe.name)} <span class="duel-count">· DUEL ${run.duelIndex + 1} OF 3 · ${escapeHtml(duel.opponent.title).toUpperCase()}</span></div>
         <div class="intent">${intentText}</div>
+        <div class="plan-row"><span class="plan-label">NEXT TURN</span>${planChips}</div>
         <div class="enemy-hand" aria-label="Opponent hand, ${foe.hand.length} cards">${enemyBacks}</div>
       </div>
       <div class="deck-pile"><div class="pile">${foe.deck.length}</div>foe deck<br>${foe.hand.length} in hand</div>
@@ -116,6 +147,8 @@ export function renderDuelTable(root, run) {
     ${berthRowHtml(run, 'foe')}
     ${tideRowHtml(run)}
     ${berthRowHtml(run, 'player')}
+    ${comboPreviewHtml(run)}
+    ${tutorialHtml(run)}
     <div class="duel-bottom">
       <div style="display:flex;flex-direction:column;gap:9px">
         ${lanternHtml(duel.player, 'YOUR LIFE')}

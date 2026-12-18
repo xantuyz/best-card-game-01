@@ -1,7 +1,8 @@
 // Ember & Ebb — card faces, card backs and suit marks. Every suit has its
-// own silhouette (flame, droplet, leaf, star) as well as its own colour.
+// own silhouette (flame, droplet, leaf, star) as well as its own colour, and
+// every keyword wears a coloured badge so Guard/Drain/Swift read at a glance.
 
-import { SUITS, keywordLabel } from './cards.js';
+import { SUITS, keywordBadge, keywordLabel } from './cards.js';
 
 export function suitMarkSvg(suit, filled) {
   const color = SUITS[suit].color;
@@ -29,6 +30,11 @@ export function escapeHtml(text) {
     .replaceAll('"', '&quot;');
 }
 
+export function keywordBadgeHtml(keyword) {
+  if (!keyword) return '';
+  return `<span class="kw-badge kw-${keyword}">${keywordBadge(keyword)}</span>`;
+}
+
 export function handCardHtml(card, options) {
   const suit = SUITS[card.suit];
   const cost = options.cost;
@@ -45,11 +51,12 @@ export function handCardHtml(card, options) {
   return `
   <button type="button" class="${classes.join(' ')}" data-hand-index="${options.index}"
     style="--suit:${suit.color};--tilt:${tilt}deg;--rest:${rest}px;--deal-delay:${(options.index || 0) * 70}ms"
-    aria-label="${escapeHtml(card.name)}, cost ${cost}, ${suit.label}">
+    aria-label="${escapeHtml(card.name)}, cost ${cost}, ${suit.label}${card.keyword ? `, ${keywordLabel(card.keyword)}` : ''}">
     <span class="cost-gem${options.discounted ? ' discounted' : ''}">${cost}</span>
     <span class="suit-tag">${suitMarkSvg(card.suit)}${suit.label}</span>
     <span class="card-art">${suitMarkSvg(card.suit)}</span>
     <span class="card-name">${escapeHtml(card.name)}</span>
+    ${keywordBadgeHtml(card.keyword)}
     <span class="card-text">${escapeHtml(card.text)}</span>
     <span class="card-stats">${stats}</span>
     ${options.keyHint ? `<span class="key-badge">[ ${options.keyHint} ]</span>` : ''}
@@ -63,14 +70,18 @@ export function creatureTokenHtml(creature, options) {
   if (options.spent) classes.push('spent');
   if (creature.stunned) classes.push('stunned');
   if (creature.justPlayed) classes.push('just-played');
+  if (creature.keyword === 'guard') classes.push('is-guard');
   const wounded = creature.health < creature.maxHealth ? ' wounded' : '';
+  const keyLine = creature.keyword
+    ? keywordBadgeHtml(creature.keyword)
+    : '<span class="c-key-note">Holding the berth.</span>';
   return `
   <button type="button" class="${classes.join(' ')}" data-berth-creature="${options.side}:${options.index}"
     style="--suit:${suit.color};--lunge:${options.side === 'player' ? -34 : 34}px"
-    aria-label="${escapeHtml(creature.name)}, attack ${creature.attack}, health ${creature.health}">
+    aria-label="${escapeHtml(creature.name)}, attack ${creature.attack}, health ${creature.health}${creature.keyword ? `, ${keywordLabel(creature.keyword)}` : ''}">
     <span class="c-name">${escapeHtml(creature.name)}</span>
     <span class="c-suit">${suitMarkSvg(creature.suit)}${suit.label}</span>
-    <span class="c-key">${escapeHtml(keywordLabel(creature.keyword) || 'Holding the berth.')}</span>
+    <span class="c-key">${keyLine}</span>
     <span class="c-stats">
       <span class="stat-badge atk">${swordSvg()}${creature.attack}</span>
       <span class="stat-badge hp${wounded}">${shieldSvg()}${creature.health}</span>

@@ -1,5 +1,6 @@
 // Ember & Ebb — procedural harbour audio: card flips, lantern chimes,
-// chain bells and soft booms, all synthesised. No audio files, no network.
+// chain bells, keyword voices and soft booms, all synthesised.
+// No audio files, no network. Press M to mute.
 
 let audioContext = null;
 let muted = false;
@@ -78,6 +79,41 @@ export function playBoom() {
 export function playMend() {
   tone({ frequency: 523, duration: 0.3, type: 'sine', gain: 0.09 });
   tone({ frequency: 784, duration: 0.38, type: 'sine', gain: 0.09, delay: 0.09 });
+}
+
+// Each keyword has its own voice, so a Guard landing sounds like a gate
+// closing and a Drain sounds like a lantern drinking light back in.
+export function playKeyword(keyword) {
+  switch (keyword) {
+    case 'guard':
+      tone({ frequency: 196, endFrequency: 147, duration: 0.28, type: 'triangle', gain: 0.16 });
+      noiseBurst({ duration: 0.12, gain: 0.1, filterFrequency: 700 });
+      tone({ frequency: 392, duration: 0.3, type: 'sine', gain: 0.07, delay: 0.06 });
+      break;
+    case 'drain':
+      tone({ frequency: 880, endFrequency: 523, duration: 0.34, type: 'sine', gain: 0.1 });
+      tone({ frequency: 659, duration: 0.3, type: 'sine', gain: 0.07, delay: 0.12 });
+      break;
+    case 'swift':
+      noiseBurst({ duration: 0.16, gain: 0.09, filterFrequency: 4200 });
+      tone({ frequency: 740, endFrequency: 1180, duration: 0.14, type: 'triangle', gain: 0.07 });
+      break;
+    case 'surge':
+      noiseBurst({ duration: 0.22, gain: 0.16, filterFrequency: 1400 });
+      tone({ frequency: 330, endFrequency: 990, duration: 0.2, type: 'sawtooth', gain: 0.045 });
+      break;
+    case 'bulwark':
+      tone({ frequency: 262, duration: 0.22, type: 'triangle', gain: 0.12 });
+      noiseBurst({ duration: 0.08, gain: 0.08, filterFrequency: 600 });
+      break;
+    default:
+      playSnap();
+  }
+}
+
+export function playGuardBlock() {
+  tone({ frequency: 175, endFrequency: 131, duration: 0.24, type: 'triangle', gain: 0.15 });
+  noiseBurst({ duration: 0.1, gain: 0.12, filterFrequency: 800 });
 }
 
 export function playVictoryChime() {

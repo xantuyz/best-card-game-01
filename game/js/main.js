@@ -1,5 +1,6 @@
 // Ember & Ebb — boot and orchestration: screens, turns, animation pacing,
-// floating combat numbers, and a QA scene stager used for screenshots.
+// floating combat numbers, keyword voices, the first-duel tutorial flags,
+// and a QA scene stager used for screenshots.
 
 import { createRun, startDuel } from './state.js';
 import { offerDraftChoices, instantiateCard } from './deck.js';
@@ -14,8 +15,8 @@ import {
 } from './screens.js';
 import { attachInput } from './input.js';
 import {
-  playBoom, playChainBell, playDefeatBell, playFlip, playMend, playSnap,
-  playVictoryChime, toggleMute, unlockAudio,
+  playBoom, playChainBell, playDefeatBell, playFlip, playGuardBlock, playKeyword,
+  playMend, playSnap, playVictoryChime, toggleMute, unlockAudio,
 } from './audio.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -105,8 +106,25 @@ function presentEvents(events) {
     const point = anchorPointForEvent(event);
     switch (event.type) {
       case 'creature-played':
-        playSnap();
-        if (event.bonus) floatNumber(point.x, point.y - 30, `CHAIN +${event.bonus}`, 'info');
+        if (event.keyword) playKeyword(event.keyword);
+        else playSnap();
+        if (event.keyword === 'guard') floatNumber(point.x, point.y - 34, '⛨ GUARD', 'info');
+        if (event.keyword === 'drain') floatNumber(point.x, point.y - 34, '♥ DRAIN', 'heal');
+        if (event.keyword === 'swift') floatNumber(point.x, point.y - 34, '» SWIFT', 'info');
+        if (event.bonus) floatNumber(point.x, point.y - 58, `CHAIN +${event.bonus}`, 'info');
+        break;
+      case 'surge':
+        playKeyword('surge');
+        floatNumber(point.x, point.y - 34, '✦ SURGE', 'info');
+        break;
+      case 'guard-blocks':
+        playGuardBlock();
+        floatNumber(point.x, point.y - 40, '⛨ GUARD BLOCKS', 'info');
+        showToast(`${event.name} steps in — Guard must fall first`, 1300);
+        break;
+      case 'drain':
+        playKeyword('drain');
+        floatNumber(point.x, point.y - 40, `♥ +${event.amount} drain`, 'heal');
         break;
       case 'spell-played':
         playFlip();
@@ -240,6 +258,7 @@ function selectHandCard(index) {
     return;
   }
   duel.selectedHandIndex = index;
+  duel.tutorial.picked = true;
   playFlip();
   render();
   if (card.kind === 'spell' && canPlayCard(run, 'player', index)) {
@@ -263,6 +282,7 @@ async function playSelected(berthIndex) {
     showToast('Choose an empty berth', 1100);
     return;
   }
+  duel.tutorial.played = true;
   const events = playCardToBerth(run, 'player', index, target);
   await settleAfterEvents(events);
 }
@@ -272,13 +292,17 @@ async function attackFromBerth(index) {
   if (!duel || duel.busy || duel.activeSide !== 'player') return;
   unlockAudio();
   const events = attackWithCreature(run, 'player', index);
-  if (events.length > 0) await settleAfterEvents(events);
+  if (events.length > 0) {
+    duel.tutorial.acted = true;
+    await settleAfterEvents(events);
+  }
 }
 
 async function attackAllReady() {
   const duel = run.duel;
   if (!duel || duel.busy || duel.activeSide !== 'player' || duel.over) return;
   duel.busy = true;
+  duel.tutorial.acted = true;
   for (const index of readyAttackers(run, 'player')) {
     const events = attackWithCreature(run, 'player', index);
     const ended = await settleAfterEvents(events);
@@ -293,6 +317,7 @@ async function endPlayerTurn() {
   const duel = run.duel;
   if (!duel || duel.busy || duel.activeSide !== 'player' || duel.over) return;
   unlockAudio();
+  duel.tutorial.acted = true;
   const events = endTurn(run, 'player');
   const ended = await settleAfterEvents(events);
   if (!ended) await runFoeTurn();
@@ -401,19 +426,19 @@ function stageQaScene(scene) {
 
   if (scene === 'table') {
     duel.turn = 5;
-    playFor('foe', 'reef-knight', 0);
+    playFor('foe', 'breakwater-sentinel', 0);
     playFor('foe', 'lantern-imp', 2);
     playFor('player', 'forge-crab', 0);
-    playFor('player', 'astrolabe-owl', 1);
+    playFor('player', 'kiln-revenant', 1);
     playFor('player', 'briar-scout', 2);
     duel.player.berths[0].health = 3;
     duel.foe.berths[0].health = 4;
     duel.player.berths.forEach((creature) => { if (creature) { creature.ready = true; creature.justPlayed = false; } });
     duel.foe.berths.forEach((creature) => { if (creature) creature.justPlayed = false; });
     damageLantern(run, 'player', 6, []);
-    damageLantern(run, 'foe', 7, []);
+    damageLantern(run, 'foe', 8, []);
     giveHand('foe', ['cinder-bolt', 'tide-pup', 'comet-moth', 'harbor-mending']);
-    giveHand('player', ['cinder-sprite', 'lantern-imp', 'dock-seer', 'thorn-snare', 'ash-phoenix']);
+    giveHand('player', ['cinder-sprite', 'lantern-imp', 'gloam-leech', 'thornwall-keeper', 'ash-phoenix']);
     duel.activeSide = 'player';
     duel.player.energy = 4;
     duel.player.maxEnergy = 5;
@@ -424,10 +449,8 @@ function stageQaScene(scene) {
     run.longestChain = 2;
     duel.selectedHandIndex = 1;
     duel.focusedBerth = 1;
-    duel.intent = {
-      kind: 'strike', berth: 0,
-      text: '<b>Mara the Warden</b> will strike the <b>west berth</b> — your Forge Crab.',
-    };
+    duel.tutorial = { picked: true, played: true, acted: true };
+    chooseWardenIntent(run);
     render();
     return;
   }
@@ -436,7 +459,7 @@ function stageQaScene(scene) {
     run.duelsWon = 2;
     run.totalTurns = 17;
     run.longestChain = 4;
-    playFor('player', 'ash-phoenix', 1);
+    playFor('player', 'herald-of-squalls', 1);
     duel.player.berths[1].ready = true;
     duel.player.berths[1].justPlayed = false;
     damageLantern(run, 'player', 6, []);
@@ -453,7 +476,7 @@ function stageQaScene(scene) {
     run.totalTurns = 11;
     run.longestChain = 3;
     run.lastOpponentName = 'Juno the Smuggler';
-    playFor('foe', 'void-sailor', 1);
+    playFor('foe', 'unlit-runner', 1);
     duel.foe.berths[1].ready = true;
     duel.foe.berths[1].justPlayed = false;
     damageLantern(run, 'player', duel.player.life - 3, []);

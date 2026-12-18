@@ -1,8 +1,8 @@
 // Ember & Ebb — title, draft, victory and defeat screens.
 
-import { OPPONENTS } from './cards.js';
+import { OPPONENTS, draftSynergyTag } from './cards.js';
 import { effectiveCost } from './rules.js';
-import { escapeHtml, handCardHtml, suitChipHtml } from './render-cards.js';
+import { escapeHtml, handCardHtml, keywordBadgeHtml, suitChipHtml } from './render-cards.js';
 
 export function renderTitleScreen(root) {
   const opponents = OPPONENTS.map((opponent, index) => `
@@ -23,30 +23,34 @@ export function renderTitleScreen(root) {
         <p>Play creatures into <b>three berths</b>. Each strikes the berth opposite —
         an empty lane means the blow lands on the <b>lantern itself</b>. First lantern out loses.</p>
         <div class="suit-row">${suitChipHtml('ember')}${suitChipHtml('wave')}${suitChipHtml('thorn')}${suitChipHtml('star')}</div>
+        <div class="suit-row">${keywordBadgeHtml('guard')}${keywordBadgeHtml('drain')}${keywordBadgeHtml('swift')}${keywordBadgeHtml('surge')}</div>
       </div>
       <div class="how-card">
         <h3>Ride the Tide Chain</h3>
         <p>Same suit in a row: the <b>2nd card costs 1 less</b>, the <b>3rd hits +1</b>.
         Play <b>three different suits</b> instead and the Crosscurrent draws you a card.
-        Order is the whole game.</p>
+        A <b>combo preview</b> spells out every discount before you commit.</p>
       </div>
       <div class="how-card">
-        <h3>Read the intent, draft the spoils</h3>
-        <p>Every keeper <b>telegraphs their next move</b> above their hand — counter it.
-        Win a duel, <b>draft 1 of 3 cards</b> into your deck, and sail on. Three keepers, one harbour.</p>
+        <h3>Read the plan, draft the spoils</h3>
+        <p>Every keeper shows their <b>next-turn plan</b> — strikes, crew, spells, Guard —
+        above their hand. Counter it, win, then <b>draft 1 of 3 cards</b> (synergy-tagged)
+        and sail on. Three keepers, one harbour.</p>
       </div>
     </div>
     <button type="button" class="big-play" data-action="start-run">Light the lantern<small>PLAY · ENTER</small></button>
     <div class="opponent-strip">${opponents}</div>
-    <p class="title-foot">Keyboard <b>1–7</b> pick a card · <b>←/→</b> choose a berth · <b>Enter</b> play · <b>Space</b> end turn — or play by mouse alone.</p>
+    <p class="title-foot">Keyboard <b>1–7</b> pick a card · <b>←/→</b> choose a berth · <b>Enter</b> play · <b>Space</b> end turn · <b>M</b> mute — or play by mouse alone.</p>
   </div>`;
 }
 
 export function renderDraftScreen(root, run) {
   const next = OPPONENTS[run.duelIndex + 1];
-  const cards = run.draftChoices.map((card, index) => handCardHtml(card, {
-    index, cost: card.cost, keyHint: index + 1, rest: 0,
-  })).join('');
+  const cards = run.draftChoices.map((card, index) => `
+    <div class="draft-pick">
+      ${handCardHtml(card, { index, cost: card.cost, keyHint: index + 1, rest: 0 })}
+      <div class="synergy-tag">${escapeHtml(draftSynergyTag(card, run.playerDeckIds))}</div>
+    </div>`).join('');
   root.innerHTML = `
   <div class="screen">
     <h2 class="draft-head">The ${escapeHtml(run.lastOpponentName)} lantern gutters…</h2>

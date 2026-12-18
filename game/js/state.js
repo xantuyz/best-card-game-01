@@ -57,6 +57,8 @@ export function startDuel(run) {
     busy: false,
     over: false,
     winner: null,
+    // First-duel coaching: each step ticks off as the player does it.
+    tutorial: { picked: false, played: false, acted: false },
     log: [],
   };
   run.duel = duel;
@@ -106,4 +108,20 @@ export function sideOf(run, sideKey) {
 
 export function otherSideKey(sideKey) {
   return sideKey === 'player' ? 'foe' : 'player';
+}
+
+// The contextual hint for a brand-new lantern-keeper, or '' once learned.
+export function tutorialHint(run) {
+  const duel = run.duel;
+  if (!duel || run.duelIndex !== 0 || duel.turn > 1 || duel.over) return '';
+  if (duel.activeSide !== 'player' || duel.busy) return '';
+  const steps = duel.tutorial;
+  if (!steps.picked) return '① Pick a card — click it, or press 1–5.';
+  if (!steps.played) {
+    const card = duel.player.hand[duel.selectedHandIndex];
+    if (card && card.kind === 'spell') return '② Cast it — press Enter, or click the card again.';
+    return '② Choose a glowing berth — click it, or ←/→ then Enter.';
+  }
+  if (!steps.acted) return '③ Strike with a green-ringed crew, or press Space to end your turn.';
+  return '';
 }

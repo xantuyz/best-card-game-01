@@ -1,8 +1,11 @@
 // Ember & Ebb — the lantern-keepers' AI. Its next move is telegraphed as an
-// intent banner during your turn, so every threat can be read and countered.
+// intent banner plus a plan row (strikes, crew, spells, Guard) during your
+// turn, so every threat can be read, counted and countered.
 
-import { BERTH_NAMES } from './state.js';
-import { attackWithCreature, canPlayCard, effectiveCost, playCardToBerth, readyAttackers } from './rules.js';
+import { BERTH_NAMES, energyForTurn } from './state.js';
+import {
+  attackWithCreature, canPlayCard, guardBerthIndex, playCardToBerth, readyAttackers,
+} from './rules.js';
 
 function bestPlayableIndex(run) {
   const foe = run.duel.foe;
@@ -12,6 +15,10 @@ function bestPlayableIndex(run) {
     if (!canPlayCard(run, 'foe', index)) return;
     let score = card.cost * 2;
     if (card.kind === 'creature') score += card.attack + card.health;
+    if (card.keyword === 'guard') score += 5;
+    if (card.keyword === 'drain') score += 3;
+    if (card.keyword === 'swift') score += 3;
+    if (card.keyword === 'surge') score += 3;
     if (card.id === 'cinder-bolt' || card.id === 'ember-rain') score += 3;
     if (card.id === 'harbor-mending' && foe.life <= foe.maxLife - 5) score += 6;
     if (card.id === 'harbor-mending' && foe.life > foe.maxLife - 3) score -= 8;
@@ -27,7 +34,18 @@ function chooseBerthFor(run, card) {
     .map((berth, index) => (berth === null ? index : -1))
     .filter((index) => index >= 0);
   if (empty.length === 0) return -1;
-  // Prefer an open lane opposite nothing (face damage), then a favourable trade.
+  // A Guard shields every lane from anywhere; park it opposite your weakest
+  // crew so it survives longest. Swift wants an open lane for face damage.
+  if (card.keyword === 'guard') {
+    let safest = empty[0];
+    let lowestThreat = Infinity;
+    for (const index of empty) {
+      const opposite = duel.player.berths[index];
+      const threat = opposite ? opposite.attack : 0;
+      if (threat < lowestThreat) { lowestThreat = threat; safest = index; }
+    }
+    return safest;
+  }
   const openLane = empty.find((index) => duel.player.berths[index] === null);
   if (openLane !== undefined && card.attack >= 3) return openLane;
   let best = empty[0];
@@ -46,35 +64,70 @@ function chooseBerthFor(run, card) {
   return best;
 }
 
+// The keeper's readable plan for its coming turn, counted from the real
+// board and hand: ready strikes, affordable crew, spells, and Guard cover.
+export function forecastWardenPlan(run) {
+  const duel = run.duel;
+  const foe = duel.foe;
+  const nextEnergy = energyForTurn(duel.turn, duel.opponent.bonusEnergy);
+  const ready = foe.berths.filter((creature) => creature && !creature.stunned);
+  const strikeDamage = ready.reduce((sum, creature) => sum + creature.attack, 0);
+  const affordable = foe.hand.filter((card) => card.cost <= nextEnergy + 1);
+  const crewComing = affordable.filter((card) => card.kind === 'creature').length;
+  const spellsComing = affordable.filter((card) => card.kind === 'spell').length;
+  const guardIndex = guardBerthIndex(foe);
+  const playerGuardIndex = guardBerthIndex(duel.player);
+  const plan = [];
+  if (ready.length > 0) plan.push({ icon: '⚔', label: `strike ×${ready.length} · ${strikeDamage} dmg` });
+  if (crewComing > 0 && foe.berths.some((berth) => berth === null)) {
+    plan.push({ icon: '▣', label: `crew up to ${Math.min(crewComing, foe.berths.filter((b) => !b).length)}` });
+  }
+  if (spellsComing > 0) plan.push({ icon: '✦', label: `spell ×${spellsComing}` });
+  if (guardIndex >= 0) plan.push({ icon: '⛨', label: 'Guard up' });
+  if (playerGuardIndex >= 0) plan.push({ icon: '⛨', label: 'your Guard blocks' });
+  if (plan.length === 0) plan.push({ icon: '☾', label: 'gathering strength' });
+  return { plan, ready, strikeDamage, crewComing, spellsComing, guardIndex };
+}
+
 export function chooseWardenIntent(run) {
   const duel = run.duel;
   const foe = duel.foe;
-  const ready = foe.berths
+  const forecast = forecastWardenPlan(run);
+  const hasBurn = foe.hand.some((card) => card.id === 'cinder-bolt' || card.id === 'ember-rain');
+  const readyLanes = foe.berths
     .map((creature, index) => (creature && !creature.stunned ? index : -1))
     .filter((index) => index >= 0);
-  const playable = foe.hand.filter((card, index) => {
-    const affordable = card.cost - 1 <= foe.maxEnergy + 1;
-    return affordable && index >= 0;
-  });
-  const hasBurn = foe.hand.some((card) => card.id === 'cinder-bolt' || card.id === 'ember-rain');
   const emptyBerth = foe.berths.findIndex((berth) => berth === null);
 
   let intent;
-  if (hasBurn && duel.player.berths.some(Boolean)) {
+  if (forecast.guardIndex >= 0) {
+    const guard = foe.berths[forecast.guardIndex];
+    intent = {
+      kind: 'guard-wall', berth: forecast.guardIndex,
+      text: `<b>${guard.name}</b> stands Guard — your strikes must break it first (${guard.health} health).`,
+    };
+  } else if (hasBurn && duel.player.berths.some(Boolean)) {
     intent = { kind: 'burn', text: `<b>${foe.name}</b> gathers embers — burn is coming. Spread your crew.` };
-  } else if (ready.length > 0) {
-    const lane = ready[0];
+  } else if (readyLanes.length > 0) {
+    const lane = readyLanes[0];
     const target = duel.player.berths[lane]
       ? `your ${duel.player.berths[lane].name}`
       : 'your lantern, unblocked';
-    intent = { kind: 'strike', berth: lane, text: `<b>${foe.name}</b> will strike the <b>${BERTH_NAMES[lane].toLowerCase()}</b> — ${target}.` };
-  } else if (emptyBerth >= 0 && playable.some((card) => card.kind === 'creature')) {
-    intent = { kind: 'guard', berth: emptyBerth, text: `<b>${foe.name}</b> is crewing the <b>${BERTH_NAMES[emptyBerth].toLowerCase()}</b>. Contest that lane.` };
+    intent = {
+      kind: 'strike', berth: lane,
+      text: `<b>${foe.name}</b> will strike the <b>${BERTH_NAMES[lane].toLowerCase()}</b> — ${target} (${forecast.strikeDamage} damage ready).`,
+    };
+  } else if (emptyBerth >= 0 && forecast.crewComing > 0) {
+    intent = {
+      kind: 'crew', berth: emptyBerth,
+      text: `<b>${foe.name}</b> is crewing the <b>${BERTH_NAMES[emptyBerth].toLowerCase()}</b>. Contest that lane.`,
+    };
   } else if (foe.life <= 8) {
     intent = { kind: 'mend', text: `<b>${foe.name}</b> shields a guttering lantern — finish it before it mends.` };
   } else {
     intent = { kind: 'gather', text: `<b>${foe.name}</b> watches the tide, cards close. No lane is safe.` };
   }
+  intent.plan = forecast.plan;
   duel.intent = intent;
   return intent;
 }
@@ -90,7 +143,6 @@ export function wardenTakeOneAction(run) {
     const card = duel.foe.hand[handIndex];
     const berth = card.kind === 'creature' ? chooseBerthFor(run, card) : -1;
     if (card.kind === 'spell' || berth >= 0) {
-      void effectiveCost;
       return { events: playCardToBerth(run, 'foe', handIndex, berth), done: false };
     }
   }
