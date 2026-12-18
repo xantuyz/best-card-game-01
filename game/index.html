@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember &amp; Ebb — lantern duels at Sable Harbor</title>
+<link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=">
+<link rel="stylesheet" href="css/table.css">
+<link rel="stylesheet" href="css/title.css">
+</head>
+<body>
+<main id="viewport">
+  <section id="stage" aria-label="Ember and Ebb card game">
+    <div id="harbor-backdrop" aria-hidden="true">
+      <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+        <circle cx="1120" cy="86" r="42" fill="#f4d9a0" opacity="0.9"></circle>
+        <circle cx="1102" cy="74" r="38" fill="#0e2a3d"></circle>
+        <g fill="#081a28">
+          <path d="M0 470 L180 430 L330 462 L520 424 L720 458 L930 420 L1120 456 L1280 428 L1280 720 L0 720 Z"></path>
+        </g>
+        <g stroke="#081a28" stroke-width="7" stroke-linecap="round">
+          <path d="M150 452 L150 330 M150 336 L228 430 L150 430"></path>
+          <path d="M1075 448 L1075 318 M1075 326 L996 424 L1075 424"></path>
+          <path d="M640 446 L640 356 M640 362 L706 434 L640 434"></path>
+        </g>
+        <g fill="#ffb454">
+          <circle cx="150" cy="322" r="7"></circle><circle cx="1075" cy="310" r="7"></circle>
+          <circle cx="640" cy="348" r="6"></circle><circle cx="330" cy="452" r="5"></circle>
+          <circle cx="930" cy="444" r="5"></circle>
+        </g>
+        <g fill="none" stroke="#2aa8a0" stroke-width="3" opacity="0.35" stroke-linecap="round">
+          <path d="M40 560 q40 -18 80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0"></path>
+          <path d="M-20 626 q40 -18 80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0"></path>
+          <path d="M60 682 q40 -16 80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0 t80 0"></path>
+        </g>
+      </svg>
+    </div>
+    <div id="screen-root"></div>
+    <div id="fx-layer" aria-hidden="true"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
